@@ -55,6 +55,7 @@ npm start
 ```
 
 Open the local URL printed by Angular CLI (normally `http://localhost:4200`).
+If that port is occupied by another local app, use `npm start -- --port 4202`.
 Your records are saved in this browser profile. Clearing browser site data
 removes the local database; a data export/import workflow is a planned
 follow-up.
