@@ -15,7 +15,7 @@ history.
 ## Features
 
 - Dashboard totals and category distribution calculated from saved records.
-- Asset creation, editing, search, condition/status, archive, and detail history.
+- Asset creation, editing, search, condition, operational status (in use, needs repair, or in storage), independent archive/restore, and detail history.
 - Warranty periods and an at-a-glance expiry view.
 - Due, overdue, and completed maintenance with recurring schedule advancement.
 - Repair records, maintenance costs, and chronological asset activity.

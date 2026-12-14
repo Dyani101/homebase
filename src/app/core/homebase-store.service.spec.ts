@@ -15,6 +15,7 @@ function draft(name = 'Hallway lamp'): AssetDraft {
     purchaseDate: '2024-04-02',
     purchasePrice: 48.5,
     condition: 'good',
+    status: 'in-use',
     warrantyStartDate: '2024-04-02',
     warrantyExpiryDate: '2026-04-02',
     warrantyProvider: 'Made-up Works',
@@ -43,7 +44,7 @@ describe('HomebaseStore', () => {
     expect(updated.createdAt).toBe(originalCreatedAt);
     expect(updated.name).toBe('Reading lamp');
     expect(store.warrantyForAsset(created.id)?.notes).toBe('Keep the paper receipt.');
-    expect(JSON.parse(localStorage.getItem('homebase.database.v1') ?? '{}').assets).toContainEqual(updated);
+    expect(JSON.parse(localStorage.getItem('homebase.database.v2') ?? '{}').assets).toContainEqual(updated);
   });
 
   it('rejects invalid asset updates without mutating saved state', () => {
@@ -92,5 +93,8 @@ describe('HomebaseStore', () => {
     expect(store.archivedAssets().some((asset) => asset.id === 'asset-washer')).toBe(true);
     expect(store.warrantyForAsset('asset-washer')).toBeDefined();
     expect(store.database().activities.length).toBe(before);
+    store.setAssetArchived('asset-washer', false);
+    expect(store.assetById('asset-washer')?.status).toBe('in-use');
+    expect(store.assetById('asset-washer')?.archivedAt).toBeNull();
   });
 });

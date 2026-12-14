@@ -20,7 +20,8 @@ const asset: Asset = {
   purchaseDate: '2024-01-01',
   purchasePrice: 500,
   condition: 'good',
-  status: 'active',
+  status: 'in-use',
+  archivedAt: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z'
 };
@@ -35,6 +36,7 @@ const validDraft: AssetDraft = {
   purchaseDate: '2024-01-01',
   purchasePrice: 500,
   condition: 'good',
+  status: 'in-use',
   warrantyStartDate: '',
   warrantyExpiryDate: '',
   warrantyProvider: '',
@@ -42,7 +44,7 @@ const validDraft: AssetDraft = {
 };
 
 const emptyDatabase: HomebaseDatabase = {
-  version: 1,
+  version: 2,
   assets: [asset],
   warranties: [],
   maintenanceTasks: [],
@@ -112,5 +114,21 @@ describe('household domain rules', () => {
     expect(summary.expiringWarrantyCount).toBe(2);
     expect(summary.totalMaintenanceCosts).toBe(120.25);
     expect(calculateAssetCosts(asset.id, database.activities)).toBe(120.25);
+  });
+
+  it('surfaces active assets marked as needing repair in dashboard attention', () => {
+    const needsRepair = { ...asset, id: 'asset-needs-repair', name: 'Garden mower', status: 'needs-repair' as const };
+    const summary = calculateDashboard(
+      { ...emptyDatabase, assets: [asset, needsRepair] },
+      new Date(2026, 5, 1, 12)
+    );
+
+    expect(summary.assetCount).toBe(2);
+    expect(summary.attentionItems).toContainEqual({
+      id: 'asset-asset-needs-repair',
+      label: 'Garden mower',
+      detail: 'Marked as needing repair',
+      href: '/assets'
+    });
   });
 });

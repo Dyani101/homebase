@@ -17,7 +17,8 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2022-03-18',
       purchasePrice: 899,
       condition: 'good' as const,
-      status: 'active' as const,
+      status: 'in-use' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     },
@@ -32,7 +33,8 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2023-08-06',
       purchasePrice: 1649,
       condition: 'excellent' as const,
-      status: 'active' as const,
+      status: 'in-use' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     },
@@ -47,7 +49,8 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2020-11-12',
       purchasePrice: 720,
       condition: 'fair' as const,
-      status: 'active' as const,
+      status: 'needs-repair' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     },
@@ -62,7 +65,8 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2025-02-02',
       purchasePrice: 1249,
       condition: 'excellent' as const,
-      status: 'active' as const,
+      status: 'in-use' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     },
@@ -77,7 +81,8 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2021-06-22',
       purchasePrice: 2190,
       condition: 'good' as const,
-      status: 'active' as const,
+      status: 'in-use' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     },
@@ -92,7 +97,8 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2023-10-04',
       purchasePrice: 7680,
       condition: 'good' as const,
-      status: 'active' as const,
+      status: 'in-use' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     },
@@ -107,14 +113,15 @@ export function createSampleDatabase(now = new Date()): HomebaseDatabase {
       purchaseDate: '2022-04-15',
       purchasePrice: 560,
       condition: 'fair' as const,
-      status: 'active' as const,
+      status: 'needs-repair' as const,
+      archivedAt: null,
       createdAt: stamp,
       updatedAt: stamp
     }
   ];
 
   return {
-    version: 1,
+    version: 2,
     assets,
     warranties: [
       {

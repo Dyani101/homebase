@@ -56,10 +56,10 @@ export class HomebaseStore {
     calculateDashboard(this.database(), new Date())
   );
   readonly activeAssets = computed(() =>
-    this.database().assets.filter((asset) => asset.status === 'active')
+    this.database().assets.filter((asset) => asset.archivedAt === null)
   );
   readonly archivedAssets = computed(() =>
-    this.database().assets.filter((asset) => asset.status === 'archived')
+    this.database().assets.filter((asset) => asset.archivedAt !== null)
   );
   readonly upcomingTasks = computed(() =>
     [...this.database().maintenanceTasks]
@@ -112,7 +112,8 @@ export class HomebaseStore {
       purchaseDate: draft.purchaseDate,
       purchasePrice: roundMoney(draft.purchasePrice),
       condition: draft.condition,
-      status: existing?.status ?? 'active',
+      status: draft.status,
+      archivedAt: existing?.archivedAt ?? null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     };
@@ -147,7 +148,7 @@ export class HomebaseStore {
     if (!existing) throw new DomainValidationError(['This asset could not be found.']);
     const updated = {
       ...existing,
-      status: archived ? ('archived' as const) : ('active' as const),
+      archivedAt: archived ? timestamp() : null,
       updatedAt: timestamp()
     };
     this.commit((previous) => ({

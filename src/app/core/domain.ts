@@ -97,6 +97,9 @@ export function validateAssetDraft(draft: AssetDraft): string[] {
   const errors: string[] = [];
   if (!draft.name.trim()) errors.push('Give this asset a name.');
   if (!ASSET_CATEGORIES.includes(draft.category)) errors.push('Choose a valid category.');
+  if (!['in-use', 'needs-repair', 'stored'].includes(draft.status)) {
+    errors.push('Choose a valid asset status.');
+  }
   if (!Number.isFinite(draft.purchasePrice) || draft.purchasePrice < 0) {
     errors.push('Purchase price must be zero or more.');
   }
@@ -119,7 +122,7 @@ export function validateMaintenanceDraft(
   assets: Asset[]
 ): string[] {
   const errors: string[] = [];
-  if (!assets.some((asset) => asset.id === draft.assetId && asset.status === 'active')) {
+  if (!assets.some((asset) => asset.id === draft.assetId && asset.archivedAt === null)) {
     errors.push('Choose an active asset.');
   }
   if (!draft.title.trim()) errors.push('Give this task a title.');
@@ -135,7 +138,7 @@ export function validateMaintenanceDraft(
 
 export function validateRepairDraft(draft: RepairDraft, assets: Asset[]): string[] {
   const errors: string[] = [];
-  if (!assets.some((asset) => asset.id === draft.assetId && asset.status === 'active')) {
+  if (!assets.some((asset) => asset.id === draft.assetId && asset.archivedAt === null)) {
     errors.push('Choose an active asset.');
   }
   if (!draft.description.trim()) errors.push('Describe the repair.');
@@ -162,7 +165,7 @@ export function calculateDashboard(
 ): DashboardSummary {
   const today = todayISO(now);
   const horizon = addDays(today, 30);
-  const activeAssets = database.assets.filter((asset) => asset.status === 'active');
+  const activeAssets = database.assets.filter((asset) => asset.archivedAt === null);
   const activeAssetIds = new Set(activeAssets.map((asset) => asset.id));
   const warrantiesByAsset = new Map(database.assets.map((asset) => [asset.id, asset.name]));
   const dueTasks = database.maintenanceTasks.filter(
@@ -183,6 +186,14 @@ export function calculateDashboard(
   })).filter((item) => item.count > 0);
 
   const attentionItems = [
+    ...activeAssets
+      .filter((asset) => asset.status === 'needs-repair')
+      .map((asset) => ({
+        id: `asset-${asset.id}`,
+        label: asset.name,
+        detail: 'Marked as needing repair',
+        href: '/assets'
+      })),
     ...overdueTasks.map((task) => ({
       id: `task-${task.id}`,
       label: task.title,

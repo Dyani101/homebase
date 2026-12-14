@@ -10,7 +10,7 @@ export const ASSET_CATEGORIES = [
 
 export type AssetCategory = (typeof ASSET_CATEGORIES)[number];
 export type AssetCondition = 'excellent' | 'good' | 'fair' | 'poor';
-export type AssetStatus = 'active' | 'archived';
+export type AssetStatus = 'in-use' | 'needs-repair' | 'stored';
 export type MaintenanceFrequency = 'once' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 export type MaintenancePriority = 'low' | 'medium' | 'high';
 export type ActivityType = 'repair' | 'maintenance';
@@ -27,6 +27,7 @@ export interface Asset {
   purchasePrice: number;
   condition: AssetCondition;
   status: AssetStatus;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -41,6 +42,7 @@ export interface AssetDraft {
   purchaseDate: string;
   purchasePrice: number;
   condition: AssetCondition;
+  status: AssetStatus;
   warrantyStartDate: string;
   warrantyExpiryDate: string;
   warrantyProvider: string;
@@ -106,7 +108,7 @@ export interface RepairDraft {
 }
 
 export interface HomebaseDatabase {
-  version: 1;
+  version: 2;
   assets: Asset[];
   warranties: Warranty[];
   maintenanceTasks: MaintenanceTask[];

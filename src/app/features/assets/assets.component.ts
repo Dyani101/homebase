@@ -7,7 +7,8 @@ import {
   ASSET_CATEGORIES,
   Asset,
   AssetCategory,
-  AssetCondition
+  AssetCondition,
+  AssetStatus
 } from '../../core/models';
 
 @Component({
@@ -56,7 +57,10 @@ import {
               <span class="asset-art" [class]="categoryClass(asset.category)" aria-hidden="true">
                 <span>{{ categoryGlyph(asset.category) }}</span>
               </span>
-              <span class="condition-tag" [class]="'condition-' + asset.condition">{{ asset.condition }}</span>
+              <span class="asset-tags">
+                <span class="status-tag" [class]="'status-' + asset.status">{{ statusLabel(asset.status) }}</span>
+                <span class="condition-tag" [class]="'condition-' + asset.condition">{{ asset.condition }}</span>
+              </span>
             </div>
             <span class="asset-category">{{ asset.category }}</span>
             <strong class="asset-name">{{ asset.name }}</strong>
@@ -103,6 +107,7 @@ import {
               <label class="field full"><span>Asset name <i>*</i></span><input formControlName="name" placeholder="e.g. Front-load washer" autocomplete="off" /><small class="field-error" [class.visible]="isInvalid('name')">Enter a name for this asset.</small></label>
               <label class="field"><span>Category <i>*</i></span><select formControlName="category">@for (item of categories; track item) { <option [value]="item">{{ item }}</option> }</select></label>
               <label class="field"><span>Condition</span><select formControlName="condition"><option value="excellent">Excellent</option><option value="good">Good</option><option value="fair">Fair</option><option value="poor">Poor</option></select></label>
+              <label class="field"><span>Status</span><select formControlName="status"><option value="in-use">In use</option><option value="needs-repair">Needs repair</option><option value="stored">In storage</option></select></label>
               <label class="field"><span>Brand</span><input formControlName="brand" placeholder="e.g. Northstar" /></label>
               <label class="field"><span>Model</span><input formControlName="model" placeholder="Model name or number" /></label>
               <label class="field"><span>Serial number</span><input formControlName="serialNumber" placeholder="Optional" /></label>
@@ -130,7 +135,7 @@ import {
       <div class="modal-backdrop" (click)="closeDetail()">
         <section class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title" (click)="$event.stopPropagation()">
           <header class="modal-head">
-            <div><p class="eyebrow">{{ asset.category }} · {{ asset.condition }}</p><h2 id="detail-title">{{ asset.name }}</h2></div>
+            <div><p class="eyebrow">{{ asset.category }} · {{ statusLabel(asset.status) }} · {{ asset.condition }}</p><h2 id="detail-title">{{ asset.name }}</h2></div>
             <button type="button" class="icon-close" aria-label="Close asset details" (click)="closeDetail()">×</button>
           </header>
           <div class="detail-body">
@@ -167,7 +172,7 @@ import {
             </section>
           </div>
           <footer class="modal-actions detail-actions">
-            <button type="button" class="button button-quiet archive-action" (click)="toggleArchive(asset)">{{ asset.status === 'active' ? 'Archive asset' : 'Restore asset' }}</button>
+            <button type="button" class="button button-quiet archive-action" (click)="toggleArchive(asset)">{{ asset.archivedAt === null ? 'Archive asset' : 'Restore asset' }}</button>
             <button type="button" class="button button-quiet" (click)="closeDetail()">Close</button>
             <button type="button" class="button button-primary" (click)="editAsset(asset)">Edit asset</button>
           </footer>
@@ -206,7 +211,11 @@ import {
     .asset-art.cat-outdoor { color:#64816a; background:#edf4ed; }
     .asset-art.cat-vehicles { color:#947b58; background:#f6f3eb; }
     .asset-art.cat-other { color:#777f77; background:#f1f3f0; }
-    .condition-tag { padding:4px 7px; border-radius:12px; color:#5f7c64; background:#eff5ef; font-size:8px; text-transform:capitalize; }
+    .asset-tags { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+    .status-tag, .condition-tag { padding:4px 7px; border-radius:12px; color:#5f7c64; background:#eff5ef; font-size:8px; white-space:nowrap; }
+    .status-needs-repair { color:#9a6652; background:#fbefea; }
+    .status-stored { color:#697c87; background:#eef3f6; }
+    .condition-tag { text-transform:capitalize; }
     .condition-fair { color:#997442; background:#fbf4e8; }
     .condition-poor { color:#9a6652; background:#fbefea; }
     .asset-category { display:block; margin-top:14px; color:#869188; font-size:8px; text-transform:uppercase; letter-spacing:.8px; }
@@ -312,6 +321,7 @@ export class AssetsComponent {
     purchaseDate: [''],
     purchasePrice: [0, [Validators.min(0)]],
     condition: ['good' as AssetCondition, Validators.required],
+    status: ['in-use' as AssetStatus, Validators.required],
     warrantyStartDate: [''],
     warrantyExpiryDate: [''],
     warrantyProvider: [''],
@@ -332,6 +342,7 @@ export class AssetsComponent {
       purchaseDate: '',
       purchasePrice: 0,
       condition: 'good',
+      status: 'in-use',
       warrantyStartDate: '',
       warrantyExpiryDate: '',
       warrantyProvider: '',
@@ -354,6 +365,7 @@ export class AssetsComponent {
       purchaseDate: asset.purchaseDate,
       purchasePrice: asset.purchasePrice,
       condition: asset.condition,
+      status: asset.status,
       warrantyStartDate: warranty?.startDate ?? '',
       warrantyExpiryDate: warranty?.expiryDate ?? '',
       warrantyProvider: warranty?.provider ?? '',
@@ -390,7 +402,7 @@ export class AssetsComponent {
   }
 
   protected toggleArchive(asset: Asset): void {
-    const archive = asset.status === 'active';
+    const archive = asset.archivedAt === null;
     this.store.setAssetArchived(asset.id, archive);
     this.detailAssetId.set(null);
     this.store.notify(archive ? `${asset.name} was archived.` : `${asset.name} was restored.`);
@@ -419,6 +431,14 @@ export class AssetsComponent {
 
   protected displayDate(date: string): string {
     return formatDate(date);
+  }
+
+  protected statusLabel(status: AssetStatus): string {
+    return {
+      'in-use': 'In use',
+      'needs-repair': 'Needs repair',
+      stored: 'In storage'
+    }[status];
   }
 
   protected setQuery(event: Event): void {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSampleDatabase } from './seed-data';
 import { LocalStorageRepository } from './local-storage.repository';
 
-const STORAGE_KEY = 'homebase.database.v1';
+const STORAGE_KEY = 'homebase.database.v2';
 
 describe('LocalStorageRepository', () => {
   beforeEach(() => {
@@ -48,6 +48,30 @@ describe('LocalStorageRepository', () => {
     const backupKey = Object.keys(localStorage).find((key) => key.startsWith('homebase.recovery.'));
     expect(backupKey).toBeDefined();
     expect(localStorage.getItem(backupKey!)).toBe(incompatible);
+  });
+
+  it('migrates schema v1 assets while preserving archive lifecycle and linked records', () => {
+    const sample = createSampleDatabase(new Date('2026-06-01T12:00:00'));
+    const legacy = {
+      ...sample,
+      version: 1,
+      assets: sample.assets.map(({ status, archivedAt: _archivedAt, ...asset }) => ({
+        ...asset,
+        status: asset.id === 'asset-washer' ? 'archived' : 'active'
+      }))
+    };
+    localStorage.setItem('homebase.database.v1', JSON.stringify(legacy));
+
+    const result = new LocalStorageRepository().read(createSampleDatabase());
+
+    expect(result.warning).toContain('upgraded to schema v2');
+    expect(result.database.version).toBe(2);
+    expect(result.database.assets.find((asset) => asset.id === 'asset-washer')).toMatchObject({
+      status: 'in-use',
+      archivedAt: sample.assets.find((asset) => asset.id === 'asset-washer')?.updatedAt
+    });
+    expect(result.database.activities).toEqual(sample.activities);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify(result.database));
   });
 
   it('drops invalid individual records while keeping valid records and warning the user', () => {

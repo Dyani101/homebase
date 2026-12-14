@@ -14,7 +14,8 @@ import {
   Warranty
 } from './models';
 
-const STORAGE_KEY = 'homebase.database.v1';
+const STORAGE_KEY = 'homebase.database.v2';
+const LEGACY_STORAGE_KEY = 'homebase.database.v1';
 const RECOVERY_PREFIX = 'homebase.recovery.';
 
 export interface DatabaseLoadResult {
@@ -44,15 +45,28 @@ function isOneOf<T extends string>(value: unknown, values: readonly T[]): value 
   return typeof value === 'string' && values.includes(value as T);
 }
 
-function sanitizeAsset(value: unknown): Asset | null {
+function sanitizeAsset(value: unknown, version: 1 | 2): Asset | null {
   if (!isRecord(value)) return null;
+  const validStatus =
+    version === 1
+      ? isOneOf(value['status'], ['active', 'archived'] as const)
+      : isOneOf(value['status'], ['in-use', 'needs-repair', 'stored'] as const);
+  const archivedAt =
+    version === 1
+      ? value['status'] === 'archived'
+        ? value['updatedAt']
+        : null
+      : value['archivedAt'];
   if (
     !text(value['id']) ||
     !text(value['name']) ||
     !value['name'].trim() ||
     !isOneOf(value['category'], ASSET_CATEGORIES) ||
     !isOneOf(value['condition'], ['excellent', 'good', 'fair', 'poor'] as const) ||
-    !isOneOf(value['status'], ['active', 'archived'] as const) ||
+    !validStatus ||
+    (version === 2 &&
+      archivedAt !== null &&
+      (!text(archivedAt) || !Number.isFinite(Date.parse(archivedAt)))) ||
     !text(value['purchaseDate']) ||
     (value['purchaseDate'] !== '' && !isValidDate(value['purchaseDate'])) ||
     !money(value['purchasePrice']) ||
@@ -74,7 +88,8 @@ function sanitizeAsset(value: unknown): Asset | null {
     purchaseDate: value['purchaseDate'],
     purchasePrice: value['purchasePrice'],
     condition: value['condition'] as AssetCondition,
-    status: value['status'] as AssetStatus,
+    status: version === 1 ? 'in-use' : (value['status'] as AssetStatus),
+    archivedAt: typeof archivedAt === 'string' ? archivedAt : null,
     createdAt: value['createdAt'],
     updatedAt: value['updatedAt']
   };
@@ -199,7 +214,7 @@ function sanitizeActivity(value: unknown, assetIds: Set<string>): ActivityRecord
 export function sanitizeDatabase(value: unknown): SanitizedDatabase | null {
   if (
     !isRecord(value) ||
-    value['version'] !== 1 ||
+    (value['version'] !== 1 && value['version'] !== 2) ||
     !Array.isArray(value['assets']) ||
     !Array.isArray(value['warranties']) ||
     !Array.isArray(value['maintenanceTasks']) ||
@@ -208,8 +223,9 @@ export function sanitizeDatabase(value: unknown): SanitizedDatabase | null {
     return null;
   }
 
+  const version = value['version'];
   const assets = value['assets']
-    .map(sanitizeAsset)
+    .map((asset) => sanitizeAsset(asset, version))
     .filter((entry): entry is Asset => entry !== null);
   const assetIds = new Set(assets.map((asset) => asset.id));
   const warranties = value['warranties']
@@ -222,7 +238,7 @@ export function sanitizeDatabase(value: unknown): SanitizedDatabase | null {
     .map((entry) => sanitizeActivity(entry, assetIds))
     .filter((entry): entry is ActivityRecord => entry !== null);
 
-  const database = { version: 1 as const, assets, warranties, maintenanceTasks, activities };
+  const database = { version: 2 as const, assets, warranties, maintenanceTasks, activities };
   const inputRecords =
     value['assets'].length +
     value['warranties'].length +
@@ -246,36 +262,17 @@ export class LocalStorageRepository {
     try {
       const storage = globalThis.localStorage;
       const stored = storage.getItem(STORAGE_KEY);
-      if (stored === null) {
-        storage.setItem(STORAGE_KEY, JSON.stringify(fallback));
-        return { database: fallback, warning: null, readOnly: false };
+      if (stored !== null) {
+        return this.readStored(storage, stored, fallback);
       }
 
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(stored);
-      } catch {
-        return this.recover(storage, stored, fallback, 'Saved data was not valid JSON.');
+      const legacy = storage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy !== null) {
+        return this.migrateLegacy(storage, legacy, fallback);
       }
 
-      const sanitized = sanitizeDatabase(parsed);
-      if (!sanitized) {
-        return this.recover(
-          storage,
-          stored,
-          fallback,
-          'Saved data uses an unsupported format or version.'
-        );
-      }
-      if (sanitized.droppedRecords > 0) {
-        return this.recover(
-          storage,
-          stored,
-          sanitized.database,
-          `${sanitized.droppedRecords} invalid saved record(s) were removed.`
-        );
-      }
-      return { database: sanitized.database, warning: null, readOnly: false };
+      storage.setItem(STORAGE_KEY, JSON.stringify(fallback));
+      return { database: fallback, warning: null, readOnly: false };
     } catch (error) {
       return {
         database: fallback,
@@ -287,6 +284,81 @@ export class LocalStorageRepository {
 
   save(database: HomebaseDatabase): void {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(database));
+  }
+
+  private readStored(storage: Storage, raw: string, fallback: HomebaseDatabase): DatabaseLoadResult {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return this.recover(storage, raw, fallback, 'Saved data was not valid JSON.');
+    }
+
+    const sanitized = sanitizeDatabase(parsed);
+    if (!sanitized) {
+      return this.recover(
+        storage,
+        raw,
+        fallback,
+        'Saved data uses an unsupported format or version.'
+      );
+    }
+    if (sanitized.droppedRecords > 0) {
+      return this.recover(
+        storage,
+        raw,
+        sanitized.database,
+        `${sanitized.droppedRecords} invalid saved record(s) were removed.`
+      );
+    }
+    if (isRecord(parsed) && parsed['version'] === 1) {
+      return this.recover(storage, raw, sanitized.database, 'Saved data was upgraded to schema v2.');
+    }
+    return { database: sanitized.database, warning: null, readOnly: false };
+  }
+
+  private migrateLegacy(
+    storage: Storage,
+    raw: string,
+    fallback: HomebaseDatabase
+  ): DatabaseLoadResult {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return this.recover(storage, raw, fallback, 'Legacy saved data was not valid JSON.');
+    }
+    const sanitized = sanitizeDatabase(parsed);
+    if (!sanitized) {
+      return this.recover(
+        storage,
+        raw,
+        fallback,
+        'Legacy saved data uses an unsupported format or version.'
+      );
+    }
+    if (sanitized.droppedRecords > 0) {
+      return this.recover(
+        storage,
+        raw,
+        sanitized.database,
+        `${sanitized.droppedRecords} invalid legacy record(s) were removed.`
+      );
+    }
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(sanitized.database));
+      return {
+        database: sanitized.database,
+        warning: 'Saved data was upgraded to schema v2. The original v1 data remains in this browser.',
+        readOnly: false
+      };
+    } catch (error) {
+      return {
+        database: fallback,
+        warning: `Saved data could not be upgraded; the original v1 copy was left untouched: ${errorMessage(error)}`,
+        readOnly: true
+      };
+    }
   }
 
   private recover(
